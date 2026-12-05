@@ -1,4 +1,28 @@
 ﻿#include "directorypresenter.h"
+#include <QDir>
+#include <QPointer>
+#include <QThreadPool>
+#include <QRegularExpression>
+#include <QCoreApplication>
+#include "components/thumbnailer/thumbnailerrunnable.h"
+
+// First supported image in a folder (by name), else one subfolder level down.
+static QString firstImageIn(const QString &dir, const QRegularExpression &re, int depth) {
+    QDir d(dir);
+    const QStringList files = d.entryList(QDir::Files | QDir::Readable, QDir::Name);
+    for(const QString &f : files)
+        if(re.match(f).hasMatch())
+            return d.filePath(f);
+    if(depth > 0) {
+        const QStringList subs = d.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable, QDir::Name);
+        for(const QString &sub : subs) {
+            QString r = firstImageIn(d.filePath(sub), re, depth - 1);
+            if(!r.isEmpty())
+                return r;
+        }
+    }
+    return QString();
+}
 
 DirectoryPresenter::DirectoryPresenter(QObject *parent) : QObject(parent), mShowDirs(false) {
     connect(&thumbnailer, &Thumbnailer::thumbnailReady, this, &DirectoryPresenter::onThumbnailReady);
@@ -208,6 +232,43 @@ void DirectoryPresenter::generateThumbnails(QList<int> indexes, int size, bool c
                                                            std::shared_ptr<QPixmap>(pixmap)));
             // ^----------------------------------------------------------------
             view->setThumbnail(i, thumb);
+            // Replace the folder icon with a preview of its first picture (in the background).
+            {
+                QPointer<DirectoryPresenter> self(this);
+                QString dirPath = model->dirPathAt(i);
+                QString dirName = model->dirNameAt(i);
+                QImage badge = pixmap->toImage().scaled(qMax(16, size / 4), qMax(16, size / 4),
+                                                        Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                QRegularExpression re("^" + settings->supportedFormatsRegex() + "$",
+                                      QRegularExpression::CaseInsensitiveOption);
+                QThreadPool::globalInstance()->start([self, dirPath, dirName, size, crop, badge, re]() {
+                    QString img = firstImageIn(dirPath, re, 1);
+                    if(img.isEmpty())
+                        return;
+                    static ThumbnailCache folderPreviewCache;
+                    std::shared_ptr<Thumbnail> t = ThumbnailerRunnable::generate(&folderPreviewCache, img, size, crop, false);
+                    if(!t || !t->pixmap() || t->pixmap()->isNull())
+                        return;
+                    QImage preview = t->pixmap()->toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                    {
+                        QPainter p(&preview);
+                        int m = qMax(2, preview.width() / 40);
+                        p.drawImage(m, preview.height() - badge.height() - m, badge);
+                    }
+                    QMetaObject::invokeMethod(qApp, [self, dirPath, dirName, size, preview]() {
+                        if(!self || !self->model || !self->view)
+                            return;
+                        for(int j = 0; j < self->model->dirCount(); j++) {
+                            if(self->model->dirPathAt(j) == dirPath) {
+                                auto pm = std::make_shared<QPixmap>(QPixmap::fromImage(preview));
+                                pm->setDevicePixelRatio(qApp->devicePixelRatio());
+                                self->view->setThumbnail(j, std::make_shared<Thumbnail>(dirName, "Folder", size, pm));
+                                break;
+                            }
+                        }
+                    }, Qt::QueuedConnection);
+                });
+            }
         } else {
             QString path = model->filePathAt(i - model->dirCount());
             thumbnailer.getThumbnailAsync(path, size, crop, force);
