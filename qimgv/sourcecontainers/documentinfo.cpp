@@ -193,7 +193,12 @@ void DocumentInfo::loadExifTags() {
     try {
         std::unique_ptr<Exiv2::Image> image;
 
+#if EXIV2_TEST_VERSION(0, 28, 0)
+        // 0.28 dropped the wstring overload; std::string paths are UTF-8 (also on Windows)
+        image = Exiv2::ImageFactory::open(fileInfo.filePath().toUtf8().toStdString());
+#else
         image = Exiv2::ImageFactory::open(toStdString(fileInfo.filePath()));
+#endif
 
         assert(image.get() != 0);
         image->readMetadata();
