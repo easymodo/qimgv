@@ -18,7 +18,6 @@ elif [[ -z "$RUNNER_TEMP" ]]; then
 else
   MSYS_DIR="$(cd "$RUNNER_TEMP" && pwd)/msys64/mingw64"
 fi
-[[ -d "$MSYS_DIR/bin" ]] || fail "MSYS2 mingw64 dir not found: $MSYS_DIR"
 echo "MSYS_DIR=$MSYS_DIR"
 CUSTOM_QT_DIR="C:/qt/5.15.3-mingw64-slim"
 OPENCV_DIR="C:/opencv-minimal-4.5.5"
@@ -44,6 +43,8 @@ wget --progress=dot:mega -O $BUILD_DIR/msys2-dll-deps.txt https://raw.githubuser
 echo "INSTALLING MSYS2 BUILD DEPS"
 MSYS_DEPS=$(cat $BUILD_DIR/msys2-build-deps.txt | sed 's/\n/ /')
 pacman -S $MSYS_DEPS --noconfirm --needed || fail "pacman failed to install build deps"
+# the mingw64 dir only exists once the mingw packages are installed
+[[ -d "$MSYS_DIR/bin" ]] || fail "MSYS2 mingw64 dir not found: $MSYS_DIR"
 
 # ------------------------------------------------------------------------------
 echo "GETTING Qt"
