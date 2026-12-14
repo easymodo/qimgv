@@ -41,10 +41,54 @@ wget --progress=dot:mega -O $BUILD_DIR/msys2-dll-deps.txt https://raw.githubuser
 
 # ------------------------------------------------------------------------------
 echo "INSTALLING MSYS2 BUILD DEPS"
-MSYS_DEPS=$(cat $BUILD_DIR/msys2-build-deps.txt | sed 's/\n/ /')
+# The MINGW64 environment is being phased out by MSYS2 and its leaf packages are
+# being removed (qt5-svg, exiv2, extra-cmake-modules are already gone), which
+# makes a plain `pacman -S <whole list>` fail.
+# - Qt comes from the prebuilt package below, so msys2's Qt5 is not needed.
+# - extra-cmake-modules is only needed for KDE support, which is off.
+# - anything else that has vanished is skipped with a warning.
+# - exiv2 is built from source below if msys2 no longer ships it.
+MSYS_DEPS=""
+for pkg in $(tr -d '\r' < $BUILD_DIR/msys2-build-deps.txt); do
+  case "$pkg" in
+    mingw-w64-x86_64-qt5-*|mingw-w64-x86_64-extra-cmake-modules) continue ;;
+  esac
+  if pacman -Si "$pkg" >/dev/null 2>&1 || [[ -n "$(pacman -Sg "$pkg" 2>/dev/null)" ]]; then
+    MSYS_DEPS="$MSYS_DEPS $pkg"
+  else
+    warn "msys2 package not available, skipping: $pkg"
+  fi
+done
+# extras needed to build exiv2 ourselves
+MSYS_DEPS="$MSYS_DEPS mingw-w64-x86_64-expat mingw-w64-x86_64-zlib mingw-w64-x86_64-brotli mingw-w64-x86_64-libiconv"
 pacman -S $MSYS_DEPS --noconfirm --needed || fail "pacman failed to install build deps"
 # the mingw64 dir only exists once the mingw packages are installed
 [[ -d "$MSYS_DIR/bin" ]] || fail "MSYS2 mingw64 dir not found: $MSYS_DIR"
+
+# ------------------------------------------------------------------------------
+EXIV2_FLAG="-DEXIV2=ON"
+if pkg-config --exists exiv2; then
+  echo "EXIV2: using msys2 package $(pkg-config --modversion exiv2)"
+else
+  echo "BUILDING EXIV2 (no longer packaged for MINGW64)"
+  cd $EXT_DIR
+  if git clone --depth 1 --branch v0.28.5 https://github.com/Exiv2/exiv2.git \
+     && cmake -S exiv2 -B exiv2/build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=$MSYS_DIR \
+          -DBUILD_SHARED_LIBS=ON \
+          -DEXIV2_ENABLE_XMP=ON -DEXIV2_ENABLE_BMFF=ON -DEXIV2_ENABLE_NLS=OFF \
+          -DEXIV2_ENABLE_INIH=OFF -DEXIV2_ENABLE_VIDEO=OFF -DEXIV2_ENABLE_WEBREADY=OFF \
+          -DEXIV2_BUILD_EXIV2_COMMAND=OFF -DEXIV2_BUILD_SAMPLES=OFF -DEXIV2_BUILD_UNIT_TESTS=OFF \
+     && ninja -C exiv2/build install \
+     && pkg-config --exists exiv2; then
+    echo "EXIV2: built $(pkg-config --modversion exiv2)"
+  else
+    warn "could not build exiv2, building qimgv without exif support"
+    EXIV2_FLAG="-DEXIV2=OFF"
+  fi
+  cd $SRC_DIR
+fi
 
 # ------------------------------------------------------------------------------
 echo "GETTING Qt"
@@ -102,6 +146,7 @@ cmake -S $SRC_DIR -B $BUILD_DIR -G Ninja \
     -DOPENCV_SUPPORT=ON \
     -DVIDEO_SUPPORT=ON \
     -DMPV_DIR=$MPV_DIR \
+    $EXIV2_FLAG \
     -DCMAKE_CXX_FLAGS="$CFL" -DCMAKE_EXE_LINKER_FLAGS="$LDFL" || fail "cmake configure failed"
 ninja -C $BUILD_DIR || fail "qimgv build failed"
 
