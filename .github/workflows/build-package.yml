@@ -42,6 +42,7 @@ jobs:
         with:
           name: qimgv-build
           path: qimgv-x64.7z
+          if-no-files-found: error
 
     outputs:
        build_name: ${{ steps.build.outputs.build_name }}

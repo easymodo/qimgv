@@ -6,11 +6,20 @@
 CFL='-ffunction-sections -fdata-sections -O3 -pipe'
 LDFL='-Wl,--gc-sections'
 
-if [[ -z "$RUNNER_TEMP" ]]; then
+set -o pipefail
+fail() { echo "::error::$1"; echo "ERROR: $1"; exit 1; }
+warn() { echo "::warning::$1"; echo "WARNING: $1"; }
+
+# MINGW_PREFIX (e.g. /mingw64) is set by the MSYS2 MINGW64 shell and is always right
+if [[ -n "$MINGW_PREFIX" ]]; then
+  MSYS_DIR="$MINGW_PREFIX"
+elif [[ -z "$RUNNER_TEMP" ]]; then
   MSYS_DIR="C:/msys64/mingw64"
 else
   MSYS_DIR="$(cd "$RUNNER_TEMP" && pwd)/msys64/mingw64"
 fi
+[[ -d "$MSYS_DIR/bin" ]] || fail "MSYS2 mingw64 dir not found: $MSYS_DIR"
+echo "MSYS_DIR=$MSYS_DIR"
 CUSTOM_QT_DIR="C:/qt/5.15.3-mingw64-slim"
 OPENCV_DIR="C:/opencv-minimal-4.5.5"
 SCRIPTS_DIR=$(dirname $(readlink -f $0)) # this file's location (/path/to/qimgv/scripts)
@@ -28,36 +37,36 @@ mkdir -p $BUILD_DIR
 
 # ------------------------------------------------------------------------------
 echo "UPDATING DEPENDENCY LIST"
-wget --progress=dot:mega -O $BUILD_DIR/msys2-build-deps.txt https://raw.githubusercontent.com/easymodo/qimgv-deps-bin/main/msys2-build-deps.txt
-wget --progress=dot:mega -O $BUILD_DIR/msys2-dll-deps.txt https://raw.githubusercontent.com/easymodo/qimgv-deps-bin/main/msys2-dll-deps.txt
+wget --progress=dot:mega -O $BUILD_DIR/msys2-build-deps.txt https://raw.githubusercontent.com/easymodo/qimgv-deps-bin/main/msys2-build-deps.txt || fail "download failed"
+wget --progress=dot:mega -O $BUILD_DIR/msys2-dll-deps.txt https://raw.githubusercontent.com/easymodo/qimgv-deps-bin/main/msys2-dll-deps.txt || fail "download failed"
 
 # ------------------------------------------------------------------------------
 echo "INSTALLING MSYS2 BUILD DEPS"
 MSYS_DEPS=$(cat $BUILD_DIR/msys2-build-deps.txt | sed 's/\n/ /')
-pacman -S $MSYS_DEPS --noconfirm --needed
+pacman -S $MSYS_DEPS --noconfirm --needed || fail "pacman failed to install build deps"
 
 # ------------------------------------------------------------------------------
 echo "GETTING Qt"
 mkdir C:/qt
 cd C:/qt
-wget --progress=dot:mega -O 5.15.3-mingw64-slim.7z https://github.com/easymodo/qt-builds/releases/download/5.15.3-mingw64-slim/5.15.3-mingw64-slim.7z
-7z x 5.15.3-mingw64-slim.7z -y
+wget --progress=dot:mega -O 5.15.3-mingw64-slim.7z https://github.com/easymodo/qt-builds/releases/download/5.15.3-mingw64-slim/5.15.3-mingw64-slim.7z || fail "download failed"
+7z x 5.15.3-mingw64-slim.7z -y || fail "extract failed"
 rm 5.15.3-mingw64-slim.7z
 
 # ------------------------------------------------------------------------------
 echo "GETTING OpenCV"
 mkdir $OPENCV_DIR
 cd $OPENCV_DIR
-wget --progress=dot:mega -O opencv-minimal-4.5.5-x64.7z https://github.com/easymodo/qimgv-deps-bin/releases/download/x64/opencv-minimal-4.5.5-x64.7z
-7z x opencv-minimal-4.5.5-x64.7z -y
+wget --progress=dot:mega -O opencv-minimal-4.5.5-x64.7z https://github.com/easymodo/qimgv-deps-bin/releases/download/x64/opencv-minimal-4.5.5-x64.7z || fail "download failed"
+7z x opencv-minimal-4.5.5-x64.7z -y || fail "extract failed"
 rm opencv-minimal-4.5.5-x64.7z
 
 # ------------------------------------------------------------------------------
 echo "GETTING MPV"
 mkdir $MPV_DIR
 cd $MPV_DIR
-wget --progress=dot:mega -O mpv-x64.7z https://github.com/easymodo/qimgv-deps-bin/releases/download/x64/mpv-x86_64-20230402-git-0f13c38.7z
-7z x mpv-x64.7z -y
+wget --progress=dot:mega -O mpv-x64.7z https://github.com/easymodo/qimgv-deps-bin/releases/download/x64/mpv-x86_64-20230402-git-0f13c38.7z || fail "download failed"
+7z x mpv-x64.7z -y || fail "extract failed"
 rm mpv-x64.7z
 
 # ------------------------------------------------------------------------------
@@ -92,8 +101,8 @@ cmake -S $SRC_DIR -B $BUILD_DIR -G Ninja \
     -DOPENCV_SUPPORT=ON \
     -DVIDEO_SUPPORT=ON \
     -DMPV_DIR=$MPV_DIR \
-    -DCMAKE_CXX_FLAGS="$CFL" -DCMAKE_EXE_LINKER_FLAGS="$LDFL"
-ninja -C $BUILD_DIR
+    -DCMAKE_CXX_FLAGS="$CFL" -DCMAKE_EXE_LINKER_FLAGS="$LDFL" || fail "cmake configure failed"
+ninja -C $BUILD_DIR || fail "qimgv build failed"
 
 # ------------------------------------------------------------------------------
 echo "BUILDING IMAGEFORMATS"
@@ -120,7 +129,7 @@ cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DQT_MAJOR_VERSION=5 \
     -DCMAKE_PREFIX_PATH=$CUSTOM_QT_DIR
-ninja -C build
+ninja -C build || warn "plugin build failed: $(basename $PWD)"
 
 # qt-avif-image-plugin
 cd $EXT_DIR
@@ -131,7 +140,7 @@ cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DQT_MAJOR_VERSION=5 \
     -DCMAKE_PREFIX_PATH=$CUSTOM_QT_DIR
-ninja -C build
+ninja -C build || warn "plugin build failed: $(basename $PWD)"
 
 # QtApng
 cd $EXT_DIR
@@ -140,7 +149,7 @@ cd QtApng
 rm -rf build
 mkdir build && cd build
 $CUSTOM_QT_DIR/bin/qmake.exe ..
-mingw32-make -j4
+mingw32-make -j4 || warn "plugin build failed: $(basename $(dirname $PWD))"
 
 # qt-heif-image-plugin
 cd $EXT_DIR
@@ -150,7 +159,7 @@ rm -rf build
 cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH=$CUSTOM_QT_DIR
-ninja -C build
+ninja -C build || warn "plugin build failed: $(basename $PWD)"
 
 # qtraw
 cd $EXT_DIR
@@ -159,7 +168,7 @@ cd qtraw
 rm -rf build
 mkdir build && cd build
 $CUSTOM_QT_DIR/bin/qmake.exe .. DEFINES+="LIBRAW_WIN32_CALLS=1"
-mingw32-make -j4
+mingw32-make -j4 || warn "plugin build failed: $(basename $(dirname $PWD))"
 
 # ------------------------------------------------------------------------------
 echo "PACKAGING"
@@ -171,42 +180,66 @@ rm -rf $PACKAGE_DIR
 mkdir $PACKAGE_DIR
 
 # 1 - copy qimgv build
-cp $BUILD_DIR/qimgv/qimgv.exe $PACKAGE_DIR
+cp $BUILD_DIR/qimgv/qimgv.exe $PACKAGE_DIR || fail "qimgv.exe not found in build dir"
 mkdir $PACKAGE_DIR/plugins
-cp $BUILD_DIR/plugins/player_mpv/player_mpv.dll $PACKAGE_DIR/plugins
-cp -r $BUILD_DIR/qimgv/translations/ $PACKAGE_DIR/
+cp $BUILD_DIR/plugins/player_mpv/player_mpv.dll $PACKAGE_DIR/plugins || fail "player_mpv.dll not found in build dir"
+cp -r $BUILD_DIR/qimgv/translations/ $PACKAGE_DIR/ || warn "translations not found"
 
 # 2 - copy qt dlls
 cd $CUSTOM_QT_DIR/bin
-cp Qt5Core.dll Qt5Gui.dll Qt5PrintSupport.dll Qt5Svg.dll Qt5Widgets.dll $PACKAGE_DIR
+cp Qt5Core.dll Qt5Gui.dll Qt5PrintSupport.dll Qt5Svg.dll Qt5Widgets.dll $PACKAGE_DIR || fail "Qt dlls missing"
 cd $CUSTOM_QT_DIR/plugins
 cp -r iconengines imageformats printsupport styles $PACKAGE_DIR
 mkdir $PACKAGE_DIR/platforms
-cp platforms/qwindows.dll $PACKAGE_DIR/platforms
+cp platforms/qwindows.dll $PACKAGE_DIR/platforms || fail "qwindows.dll missing"
 
-# 3 - copy msys dlls
-MSYS_DLLS=$(cat $BUILD_DIR/msys2-dll-deps.txt | sed 's/\n/ /')
-cd $MSYS_DIR/bin
-cp $MSYS_DLLS $PACKAGE_DIR
+# 3 - copy imageformats (non-fatal: a missing plugin only loses that format)
+cp_plugin() { cp "$1" $PACKAGE_DIR/imageformats/ || warn "missing image plugin: $1"; }
+cp_plugin $EXT_DIR/qt-jpegxl-image-plugin/build/bin/imageformats/libqjpegxl5.dll
+cp_plugin $EXT_DIR/qt-avif-image-plugin/build/bin/imageformats/libqavif5.dll
+cp_plugin $EXT_DIR/QtApng/build/plugins/imageformats/qapng.dll
+cp_plugin $EXT_DIR/qt-heif-image-plugin/build/bin/imageformats/libqheif.dll
+cp_plugin $EXT_DIR/qtraw/build/src/imageformats/qtraw.dll
 
-# 4 - copy imageformats
-cp $EXT_DIR/qt-jpegxl-image-plugin/build/bin/imageformats/libqjpegxl5.dll $PACKAGE_DIR/imageformats
-cp $EXT_DIR/qt-avif-image-plugin/build/bin/imageformats/libqavif5.dll $PACKAGE_DIR/imageformats
-cp $EXT_DIR/QtApng/build/plugins/imageformats/qapng.dll $PACKAGE_DIR/imageformats
-cp $EXT_DIR/qt-heif-image-plugin/build/bin/imageformats/libqheif.dll $PACKAGE_DIR/imageformats
-cp $EXT_DIR/qtraw/build/src/imageformats/qtraw.dll $PACKAGE_DIR/imageformats
-
-# 5 - copy opencv & mpv
+# 4 - copy opencv & mpv
 cd $OPENCV_DIR/x64/mingw/bin
-cp libopencv_core455.dll libopencv_imgproc455.dll $PACKAGE_DIR
+cp libopencv_core455.dll libopencv_imgproc455.dll $PACKAGE_DIR || fail "opencv dlls missing"
 cd $MPV_DIR/bin/x86_64
-cp mpv.exe libmpv-2.dll $PACKAGE_DIR
+cp mpv.exe libmpv-2.dll $PACKAGE_DIR || fail "mpv files missing"
+
+# 5 - copy msys dlls
+# The upstream list has hardcoded versions (libraw-23.dll etc.) which go stale
+# whenever MSYS2 updates a package, so: use the list as a baseline...
+MSYS_DLLS=$(cat $BUILD_DIR/msys2-dll-deps.txt | tr -d '\r')
+for dll in $MSYS_DLLS; do
+  if [[ -f "$MSYS_DIR/bin/$dll" ]]; then
+    cp "$MSYS_DIR/bin/$dll" $PACKAGE_DIR
+  else
+    echo "note: $dll from dll list not present in MSYS2 (version changed?)"
+  fi
+done
+# ...and then ask ldd what the binaries really need, to pick up the rest.
+cd $PACKAGE_DIR
+for pass in 1 2 3; do
+  for bin in qimgv.exe plugins/*.dll imageformats/*.dll *.dll; do
+    ldd "$bin" 2>/dev/null | awk '/=>/ {print $3}' | grep -i "^$MSYS_DIR/" | while read -r dep; do
+      [[ -f "$PACKAGE_DIR/$(basename "$dep")" ]] || { echo "ldd: adding $(basename "$dep") (needed by $bin)"; cp "$dep" $PACKAGE_DIR; }
+    done
+  done
+done
 
 # 6 - misc
 mkdir $PACKAGE_DIR/cache
 mkdir $PACKAGE_DIR/conf
 mkdir $PACKAGE_DIR/thumbnails
-cp -r $SRC_DIR/qimgv/distrib/mimedata/data $PACKAGE_DIR
+cp -r $SRC_DIR/qimgv/distrib/mimedata/data $PACKAGE_DIR || fail "mimedata missing"
+
+# 7 - verify, so we never publish a broken package
+cd $PACKAGE_DIR
+for f in qimgv.exe plugins/player_mpv.dll platforms/qwindows.dll Qt5Core.dll Qt5Widgets.dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll mpv.exe libmpv-2.dll; do
+  [[ -f "$f" ]] || fail "package is incomplete, missing: $f"
+done
+echo "package contains $(ls -1 *.dll | wc -l) dlls"
 
 cd $SRC_DIR
 echo "PACKAGING DONE"
