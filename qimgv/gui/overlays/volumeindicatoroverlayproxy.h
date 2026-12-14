@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QObject>
 #include "gui/overlays/volumeindicatoroverlay.h"
 
 struct VolumeIndicatorOverlayStateBuffer {
@@ -7,7 +8,8 @@ struct VolumeIndicatorOverlayStateBuffer {
 };
 
 // Creates the overlay lazily, on first use.
-class VolumeIndicatorOverlayProxy {
+class VolumeIndicatorOverlayProxy : public QObject {
+    Q_OBJECT
 public:
     explicit VolumeIndicatorOverlayProxy(FloatingWidgetContainer *parent = nullptr);
     ~VolumeIndicatorOverlayProxy();
@@ -16,6 +18,10 @@ public:
     void show(int duration);
     void hide();
     void setVolume(int volume);
+
+signals:
+    void volumeUpRequested();
+    void volumeDownRequested();
 
 private:
     FloatingWidgetContainer *container;

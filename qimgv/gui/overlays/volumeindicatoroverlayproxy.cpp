@@ -1,7 +1,8 @@
 #include "volumeindicatoroverlayproxy.h"
 
 VolumeIndicatorOverlayProxy::VolumeIndicatorOverlayProxy(FloatingWidgetContainer *parent)
-    : container(parent),
+    : QObject(parent),
+      container(parent),
       overlay(nullptr)
 {
 }
@@ -38,4 +39,6 @@ void VolumeIndicatorOverlayProxy::init() {
         return;
     overlay = new VolumeIndicatorOverlay(container);
     overlay->setVolume(stateBuf.volume);
+    connect(overlay, &VolumeIndicatorOverlay::volumeUpRequested,   this, &VolumeIndicatorOverlayProxy::volumeUpRequested);
+    connect(overlay, &VolumeIndicatorOverlay::volumeDownRequested, this, &VolumeIndicatorOverlayProxy::volumeDownRequested);
 }

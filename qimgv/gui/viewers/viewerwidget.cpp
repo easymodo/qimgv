@@ -49,6 +49,8 @@ ViewerWidget::ViewerWidget(QWidget *parent)
     // tmp no wrapper
     zoomIndicator = new ZoomIndicatorOverlayProxy(this);
     volumeIndicator = new VolumeIndicatorOverlayProxy(this);
+    connect(volumeIndicator, &VolumeIndicatorOverlayProxy::volumeUpRequested,   this, &ViewerWidget::volumeUp);
+    connect(volumeIndicator, &VolumeIndicatorOverlayProxy::volumeDownRequested, this, &ViewerWidget::volumeDown);
     clickZoneOverlay = new ClickZoneOverlay(this);
 
     connect(videoPlayer.get(), &VideoPlayer::playbackFinished, this, &ViewerWidget::onVideoPlaybackFinished);

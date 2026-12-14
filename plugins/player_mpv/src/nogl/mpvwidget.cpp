@@ -18,6 +18,7 @@ MpvWidget::MpvWidget(QWidget *parent, Qt::WindowFlags f)
     this->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     mpv_set_option_string(mpv, "input-cursor", "no");   // no mouse handling
     mpv_set_option_string(mpv, "cursor-autohide", "no");// no cursor-autohide, we handle that
+    mpv_set_option_string(mpv, "volume-max", "150");    // allow boosting up to 150%
     //mpv_set_option_string(mpv, "terminal", "yes");
     //mpv_set_option_string(mpv, "msg-level", "all=v");
 
@@ -115,7 +116,7 @@ int MpvWidget::volume() {
 }
 
 void MpvWidget::setVolume(int vol) {
-    vol = qBound(0, vol, 100);
+    vol = qBound(0, vol, 150);
     mpv::qt::set_property_variant(mpv, "volume", vol);
 }
 

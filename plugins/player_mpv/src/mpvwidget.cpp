@@ -25,6 +25,7 @@ MpvWidget::MpvWidget(QWidget *parent, Qt::WindowFlags f)
     //mpv_set_option_string(mpv, "terminal", "yes");
     //mpv_set_option_string(mpv, "msg-level", "all=v");
     mpv_set_option_string(mpv, "vo", "libmpv");
+    mpv_set_option_string(mpv, "volume-max", "150");    // allow boosting up to 150%
 
     if (mpv_initialize(mpv) < 0)
         throw std::runtime_error("could not initialize mpv context");
@@ -173,7 +174,7 @@ int MpvWidget::volume() {
 }
 
 void MpvWidget::setVolume(int vol) {
-    vol = qBound(0, vol, 100);
+    vol = qBound(0, vol, 150);
     mpv::qt::set_property_variant(mpv, "volume", vol);
 }
 

@@ -740,6 +740,35 @@ VolumeIndicatorOverlay QProgressBar::chunk {
     border-radius: 3px;
 }
 
+VolumeIndicatorOverlay QProgressBar[boosted="true"]::chunk {
+    background-color: #e5534b;
+}
+
+VolumeIndicatorOverlay QLabel[boosted="true"] {
+    color: #ff7b72;
+}
+
+VolumeIndicatorOverlay QPushButton {
+    background-color: rgba(255, 255, 255, 25);
+    color: %overlay_text%;
+    border: none;
+    border-radius: 3px;
+    font-weight: bold;
+}
+
+VolumeIndicatorOverlay QPushButton:hover {
+    background-color: rgba(255, 255, 255, 60);
+}
+
+VolumeIndicatorOverlay QPushButton:pressed {
+    background-color: rgba(255, 255, 255, 90);
+}
+
+VolumeIndicatorOverlay QPushButton:disabled {
+    color: rgba(255, 255, 255, 80);
+    background-color: rgba(255, 255, 255, 10);
+}
+
 /*----------------------------------------------------------------------------*/
 /* FolderView scrollbars */
 /*----------------------------------------------------------------------------*/
