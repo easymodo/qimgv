@@ -53,6 +53,8 @@ target_sources(qimgv PRIVATE
     overlays/saveconfirmoverlay.cpp
     overlays/videocontrols.cpp
     overlays/videocontrolsproxy.cpp
+    overlays/volumeindicatoroverlay.cpp
+    overlays/volumeindicatoroverlayproxy.cpp
     overlays/zoomindicatoroverlay.cpp
     overlays/zoomindicatoroverlayproxy.cpp
 

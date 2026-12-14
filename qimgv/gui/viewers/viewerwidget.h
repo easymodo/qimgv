@@ -6,6 +6,7 @@
 #include "gui/viewers/videoplayerinitproxy.h"
 #include "gui/overlays/videocontrolsproxy.h"
 #include "gui/overlays/zoomindicatoroverlayproxy.h"
+#include "gui/overlays/volumeindicatoroverlayproxy.h"
 #include "gui/overlays/clickzoneoverlay.h"
 #include "gui/contextmenu.h"
 
@@ -42,10 +43,12 @@ private:
     std::unique_ptr<ContextMenu> contextMenu;
     VideoControlsProxyWrapper *videoControls;
     ZoomIndicatorOverlayProxy *zoomIndicator;
+    VolumeIndicatorOverlayProxy *volumeIndicator;
     ClickZoneOverlay *clickZoneOverlay;
 
     void enableImageViewer();
     void enableVideoPlayer();
+    void showVolumeIndicator();
 
     CurrentWidget currentWidget;
     bool mInteractionEnabled, mWaylandCursorWorkaround;

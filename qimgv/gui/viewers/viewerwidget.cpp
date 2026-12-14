@@ -48,6 +48,7 @@ ViewerWidget::ViewerWidget(QWidget *parent)
 
     // tmp no wrapper
     zoomIndicator = new ZoomIndicatorOverlayProxy(this);
+    volumeIndicator = new VolumeIndicatorOverlayProxy(this);
     clickZoneOverlay = new ClickZoneOverlay(this);
 
     connect(videoPlayer.get(), &VideoPlayer::playbackFinished, this, &ViewerWidget::onVideoPlaybackFinished);
@@ -128,6 +129,7 @@ void ViewerWidget::disableVideoPlayer() {
     if(currentWidget == VIDEOPLAYER) {
         currentWidget = UNSET;
         //videoControls->hide();
+        volumeIndicator->hide();
         disconnect(videoPlayer.get(), &VideoPlayer::durationChanged, videoControls, &VideoControlsProxyWrapper::setPlaybackDuration);
         disconnect(videoPlayer.get(), &VideoPlayer::positionChanged, videoControls, &VideoControlsProxyWrapper::setPlaybackPosition);
         disconnect(videoPlayer.get(), &VideoPlayer::videoPaused,     videoControls, &VideoControlsProxyWrapper::onPlaybackPaused);
@@ -338,14 +340,22 @@ void ViewerWidget::toggleMute() {
 }
 
 void ViewerWidget::volumeUp() {
-    if(currentWidget == VIDEOPLAYER)
+    if(currentWidget == VIDEOPLAYER) {
         videoPlayer->volumeUp();
+        showVolumeIndicator();
+    }
 }
 
 void ViewerWidget::volumeDown() {
     if(currentWidget == VIDEOPLAYER) {
         videoPlayer->volumeDown();
+        showVolumeIndicator();
     }
+}
+
+void ViewerWidget::showVolumeIndicator() {
+    volumeIndicator->setVolume(videoPlayer->volume());
+    volumeIndicator->show(1500);
 }
 
 bool ViewerWidget::isDisplaying() {
