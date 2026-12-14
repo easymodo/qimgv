@@ -44,14 +44,20 @@ echo "INSTALLING MSYS2 BUILD DEPS"
 # The MINGW64 environment is being phased out by MSYS2 and its leaf packages are
 # being removed (qt5-svg, exiv2, extra-cmake-modules are already gone), which
 # makes a plain `pacman -S <whole list>` fail.
-# - Qt comes from the prebuilt package below, so msys2's Qt5 is not needed.
 # - extra-cmake-modules is only needed for KDE support, which is off.
-# - anything else that has vanished is skipped with a warning.
+# - anything that has vanished from msys2 is skipped with a warning.
 # - exiv2 is built from source below if msys2 no longer ships it.
+# - the prebuilt Qt (below) links against msys2 libs and needs them on PATH to run
+#   (uic.exe fails with 0xc0000135 otherwise). qt5-base used to pull these in,
+#   so list them explicitly in case qt5-base goes away too.
+QT_RUNTIME_DEPS="mingw-w64-x86_64-double-conversion mingw-w64-x86_64-pcre2 mingw-w64-x86_64-zstd
+    mingw-w64-x86_64-md4c mingw-w64-x86_64-libpng mingw-w64-x86_64-libjpeg-turbo mingw-w64-x86_64-zlib"
+# extras needed to build exiv2 ourselves
+EXIV2_BUILD_DEPS="mingw-w64-x86_64-expat mingw-w64-x86_64-brotli mingw-w64-x86_64-libiconv"
 MSYS_DEPS=""
-for pkg in $(tr -d '\r' < $BUILD_DIR/msys2-build-deps.txt); do
+for pkg in $(tr -d '\r' < $BUILD_DIR/msys2-build-deps.txt) $QT_RUNTIME_DEPS $EXIV2_BUILD_DEPS; do
   case "$pkg" in
-    mingw-w64-x86_64-qt5-*|mingw-w64-x86_64-extra-cmake-modules) continue ;;
+    mingw-w64-x86_64-extra-cmake-modules) continue ;;
   esac
   if pacman -Si "$pkg" >/dev/null 2>&1 || [[ -n "$(pacman -Sg "$pkg" 2>/dev/null)" ]]; then
     MSYS_DEPS="$MSYS_DEPS $pkg"
@@ -59,8 +65,6 @@ for pkg in $(tr -d '\r' < $BUILD_DIR/msys2-build-deps.txt); do
     warn "msys2 package not available, skipping: $pkg"
   fi
 done
-# extras needed to build exiv2 ourselves
-MSYS_DEPS="$MSYS_DEPS mingw-w64-x86_64-expat mingw-w64-x86_64-zlib mingw-w64-x86_64-brotli mingw-w64-x86_64-libiconv"
 pacman -S $MSYS_DEPS --noconfirm --needed || fail "pacman failed to install build deps"
 # the mingw64 dir only exists once the mingw packages are installed
 [[ -d "$MSYS_DIR/bin" ]] || fail "MSYS2 mingw64 dir not found: $MSYS_DIR"
