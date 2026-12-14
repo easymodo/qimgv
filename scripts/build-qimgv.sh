@@ -44,7 +44,8 @@ echo "INSTALLING MSYS2 BUILD DEPS"
 # The MINGW64 environment is being phased out by MSYS2 and its leaf packages are
 # being removed (qt5-svg, exiv2, extra-cmake-modules are already gone), which
 # makes a plain `pacman -S <whole list>` fail.
-# - extra-cmake-modules is only needed for KDE support, which is off.
+# - extra-cmake-modules is required by the AVIF and JPEG XL plugins, so it is
+#   built from source below if msys2 no longer ships it.
 # - anything that has vanished from msys2 is skipped with a warning.
 # - exiv2 is built from source below if msys2 no longer ships it.
 # - the prebuilt Qt (below) links against msys2 libs and needs them on PATH to run
@@ -56,18 +57,34 @@ QT_RUNTIME_DEPS="mingw-w64-x86_64-double-conversion mingw-w64-x86_64-pcre2 mingw
 EXIV2_BUILD_DEPS="mingw-w64-x86_64-expat mingw-w64-x86_64-brotli mingw-w64-x86_64-libiconv"
 MSYS_DEPS=""
 for pkg in $(tr -d '\r' < $BUILD_DIR/msys2-build-deps.txt) $QT_RUNTIME_DEPS $EXIV2_BUILD_DEPS; do
-  case "$pkg" in
-    mingw-w64-x86_64-extra-cmake-modules) continue ;;
-  esac
   if pacman -Si "$pkg" >/dev/null 2>&1 || [[ -n "$(pacman -Sg "$pkg" 2>/dev/null)" ]]; then
     MSYS_DEPS="$MSYS_DEPS $pkg"
   else
-    warn "msys2 package not available, skipping: $pkg"
+    case "$pkg" in
+      # expected: built from source, shipped with the prebuilt Qt, or
+      # already installed by setup-msys2 (p7zip)
+      p7zip|mingw-w64-x86_64-extra-cmake-modules|mingw-w64-x86_64-qt5-svg|mingw-w64-x86_64-exiv2)
+        echo "note: msys2 package not available, skipping: $pkg" ;;
+      *) warn "msys2 package not available, skipping: $pkg" ;;
+    esac
   fi
 done
 pacman -S $MSYS_DEPS --noconfirm --needed || fail "pacman failed to install build deps"
 # the mingw64 dir only exists once the mingw packages are installed
 [[ -d "$MSYS_DIR/bin" ]] || fail "MSYS2 mingw64 dir not found: $MSYS_DIR"
+
+# ------------------------------------------------------------------------------
+if [[ ! -f "$MSYS_DIR/share/ECM/cmake/ECMConfig.cmake" ]]; then
+  echo "BUILDING EXTRA-CMAKE-MODULES"
+  cd $EXT_DIR
+  git clone --depth 1 --branch v5.116.0 https://github.com/KDE/extra-cmake-modules.git \
+    && cmake -S extra-cmake-modules -B extra-cmake-modules/build -G Ninja \
+         -DCMAKE_INSTALL_PREFIX=$MSYS_DIR -DBUILD_TESTING=OFF \
+         -DBUILD_HTML_DOCS=OFF -DBUILD_MAN_DOCS=OFF -DBUILD_QTHELP_DOCS=OFF \
+    && cmake --install extra-cmake-modules/build \
+    || warn "could not install extra-cmake-modules, AVIF/JPEG XL plugins will fail"
+  cd $SRC_DIR
+fi
 
 # ------------------------------------------------------------------------------
 EXIV2_FLAG="-DEXIV2=ON"
@@ -218,7 +235,8 @@ cd qtraw
 rm -rf build
 mkdir build && cd build
 $CUSTOM_QT_DIR/bin/qmake.exe .. DEFINES+="LIBRAW_WIN32_CALLS=1"
-mingw32-make -j4 || warn "plugin build failed: $(basename $(dirname $PWD))"
+# build the plugin only, the tests are not needed
+mingw32-make -j4 sub-src || warn "plugin build failed: $(basename $(dirname $PWD))"
 
 # ------------------------------------------------------------------------------
 echo "PACKAGING"
