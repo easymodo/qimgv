@@ -34,6 +34,10 @@ if(${QT_VERSION_MAJOR} EQUAL 5)
     qt5_add_translation(QM_FILES ${TS_FILES})
 endif()
 
+# version comes from project(VERSION ...) in the root CMakeLists.txt
+set_source_files_properties(appversion.cpp PROPERTIES COMPILE_DEFINITIONS
+    "APP_VERSION_MAJOR=${PROJECT_VERSION_MAJOR};APP_VERSION_MINOR=${PROJECT_VERSION_MINOR};APP_VERSION_PATCH=${PROJECT_VERSION_PATCH}")
+
 # ADD EXECUTABLE
 add_executable(qimgv
     appversion.cpp
@@ -118,8 +122,8 @@ elseif(APPLE)
     set_target_properties(qimgv PROPERTIES
         MACOSX_BUNDLE YES
         MACOSX_BUNDLE_BUNDLE_NAME "qimgv"
-        MACOSX_BUNDLE_BUNDLE_VERSION "1.0.2"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0.2"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/distrib/MyBundleInfo.plist.in
         MACOSX_BUNDLE_ICON_FILE ${APPLE_ICON_NAME}
     )

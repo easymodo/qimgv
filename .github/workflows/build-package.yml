@@ -1,9 +1,13 @@
 name: msys2 dev-latest
-on: [workflow_dispatch]
-#on:
-#  push:
-#    branches:
-#      - dev
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - volume-indicator
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
@@ -25,7 +29,7 @@ jobs:
       - id: build
         name: CI-Build
         run: |
-          export BUILD_NAME="qimgv-x64_$(git describe --tags)"
+          export BUILD_NAME="qimgv-x64_$(./scripts/version.sh)"
           echo "build_name=${BUILD_NAME}" >> $GITHUB_OUTPUT
           echo "build_file_name=${BUILD_NAME}.7z" >> $GITHUB_OUTPUT
           ./scripts/build-qimgv.sh
@@ -46,6 +50,8 @@ jobs:
   upload-release:
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      contents: write
     steps:
        #- run: echo "${{ needs.build.outputs.build_name }}"
        - uses: actions/download-artifact@v4

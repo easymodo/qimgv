@@ -57,7 +57,7 @@ VolumeIndicatorOverlay::VolumeIndicatorOverlay(FloatingWidgetContainer *parent)
 }
 
 void VolumeIndicatorOverlay::setVolume(int volume) {
-    volume = qBound(0, volume, MAX_VOLUME);
+    volume = qBound(0, volume, int(MAX_VOLUME));
     bool boosted = volume > 100;
     bar.setValue(volume);
     label.setText(QString::number(volume) + "%");
