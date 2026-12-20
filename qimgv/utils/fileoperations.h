@@ -33,11 +33,12 @@ public:
     static void rename(const QString &srcFilePath, const QString &newName, bool force, FileOpResult &result);
     static void removeFile(const QString &filePath, FileOpResult &result);
     static void removeDir(const QString &dirPath, bool recursive, FileOpResult &result);
-    static void moveToTrash(const QString &filePath, FileOpResult &result);
+    // PathInTrash receives the file's path inside the trash (for undo)
+    static void moveToTrash(const QString &filePath, FileOpResult &result, QString *pathInTrash = nullptr);
 
     static QString decodeResult(const FileOpResult &result);
 
 private:
-    static bool moveToTrashImpl(const QString &path);
+    static bool moveToTrashImpl(const QString &path, QString *pathInTrash = nullptr);
     static QString generateHash(const QString &str);
 };

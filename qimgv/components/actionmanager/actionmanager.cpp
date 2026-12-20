@@ -63,6 +63,8 @@ void ActionManager::initDefaults() {
     actionManager->defaults.insert("Del", "moveToTrash");
     actionManager->defaults.insert(InputMap::keyNameShift() + "+Del", "removeFile");
     actionManager->defaults.insert("C", "copyFile");
+    actionManager->defaults.insert("T", "moveToTrash"); // quick trash, like C = quick copy
+    actionManager->defaults.insert("U", "undoTrash");   // undo the last Move to Trash
     actionManager->defaults.insert("M", "moveFile");
     actionManager->defaults.insert("Home", "jumpToFirst");
     actionManager->defaults.insert("End", "jumpToLast");
@@ -105,6 +107,11 @@ void ActionManager::initShortcuts() {
     if(actionManager->shortcuts.isEmpty()) {
         actionManager->resetDefaults();
     }
+    // Existing configs predate the T / U defaults; bind them if those keys are free.
+    if(!actionManager->shortcuts.contains("T"))
+        actionManager->shortcuts.insert("T", "moveToTrash");
+    if(!actionManager->shortcuts.contains("U"))
+        actionManager->shortcuts.insert("U", "undoTrash");
 }
 //------------------------------------------------------------------------------
 void ActionManager::addShortcut(const QString &keys, const QString &action) {

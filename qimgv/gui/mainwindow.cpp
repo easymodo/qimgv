@@ -1,4 +1,9 @@
 #include "mainwindow.h"
+#include <QDialog>
+#include <QShortcut>
+#include <QPushButton>
+#include <QFrame>
+#include <QToolTip>
 
 // TODO: nuke this and rewrite
 
@@ -924,6 +929,126 @@ bool MW::showConfirmation(QString title, QString msg) {
         return true;
     else
         return false;
+}
+
+// Shows the watched widget's toolTip() whenever the mouse enters it (see showConfirmation)
+namespace {
+class HoverTipFilter : public QObject {
+public:
+    explicit HoverTipFilter(QObject *parent) : QObject(parent) {}
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override {
+        auto *w = qobject_cast<QWidget*>(obj);
+        if(!w)
+            return false;
+        switch(event->type()) {
+        case QEvent::Enter:
+        case QEvent::ToolTip:
+            QToolTip::showText(w->mapToGlobal(QPoint(0, w->height() + 2)), w->toolTip(), w);
+            return event->type() == QEvent::ToolTip;
+        case QEvent::Leave:
+            QToolTip::hideText();
+            return false;
+        default:
+            return false;
+        }
+    }
+};
+}
+
+// Yes / No / "Yes, and don't ask for rest of this session" prompt (used for Move to Trash).
+// A plain QDialog rather than QMessageBox so the hover box can be a real widget with a normal tooltip.
+// If infoTooltip is set, the words "Desktop Trash folder" in msg plus a trash icon sit in an outlined
+// box that shows infoTooltip on hover.
+bool MW::showConfirmation(QString title, QString msg, bool *dontAskAgain, const QString &infoTooltip) {
+    QDialog dlg(this);
+    dlg.setWindowTitle(title);
+    dlg.setModal(true);
+
+    auto *warnIcon = new QLabel(&dlg);
+    int bigPx = style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, this);
+    warnIcon->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this).pixmap(bigPx, bigPx));
+    warnIcon->setAlignment(Qt::AlignTop);
+
+    auto *textRow = new QHBoxLayout;
+    textRow->setSpacing(0);
+    QString phrase = tr("Desktop Trash folder");
+    int at = infoTooltip.isEmpty() ? -1 : msg.indexOf(phrase);
+    if(at < 0) {
+        textRow->addWidget(new QLabel(msg, &dlg));
+    } else {
+        textRow->addWidget(new QLabel(msg.left(at), &dlg));
+        auto *box = new QFrame(&dlg);
+        box->setObjectName("trashHoverBox");
+        box->setStyleSheet("#trashHoverBox { border: 1px solid palette(mid); border-radius: 4px; }"
+                           "#trashHoverBox:hover { border-color: palette(highlight); }");
+        box->setToolTip(infoTooltip);
+        box->setCursor(Qt::WhatsThisCursor);
+        auto *boxRow = new QHBoxLayout(box);
+        boxRow->setContentsMargins(5, 1, 3, 1);
+        boxRow->setSpacing(5);
+        boxRow->addWidget(new QLabel(phrase, box));
+        auto *trash = new QLabel(box);
+        int px = style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, this);
+        trash->setPixmap(QIcon::fromTheme("user-trash", style()->standardIcon(QStyle::SP_TrashIcon, nullptr, this)).pixmap(px, px));
+        boxRow->addWidget(trash);
+        // child labels would swallow the hover; let the box get the tooltip events
+        for(auto *l : box->findChildren<QLabel*>())
+            l->setAttribute(Qt::WA_TransparentForMouseEvents);
+        // On Wayland (Qt 5) the normal hover tooltip is often suppressed because the dialog is not
+        // seen as the active window, so show it ourselves on Enter, anchored below the box
+        // (QCursor::pos() is unreliable on Wayland), and hide it on Leave.
+        box->setAttribute(Qt::WA_AlwaysShowToolTips);
+        box->installEventFilter(new HoverTipFilter(box));
+        textRow->addWidget(box);
+        textRow->addWidget(new QLabel(msg.mid(at + phrase.length()), &dlg));
+    }
+    textRow->addStretch(1);
+
+    auto *top = new QHBoxLayout;
+    top->setSpacing(12);
+    top->addWidget(warnIcon);
+    top->addLayout(textRow, 1);
+
+    auto *yes = new QPushButton(style()->standardIcon(QStyle::SP_DialogYesButton, nullptr, this), tr("&Yes"), &dlg);
+    auto *no = new QPushButton(style()->standardIcon(QStyle::SP_DialogNoButton, nullptr, this), tr("&No"), &dlg);
+    auto *always = new QPushButton(yes->icon(), tr("Ye&s, and don't ask for rest of this session"), &dlg);
+    yes->setDefault(true);
+    yes->setAutoDefault(true);
+    no->setAutoDefault(false);
+    always->setAutoDefault(false);
+    auto *buttons = new QHBoxLayout;
+    buttons->addWidget(yes);
+    buttons->addWidget(no);
+    buttons->addWidget(always);
+    buttons->addStretch(1);
+
+    auto *root = new QVBoxLayout(&dlg);
+    root->setSizeConstraint(QLayout::SetFixedSize);
+    root->addLayout(top);
+    root->addSpacing(8);
+    root->addLayout(buttons);
+
+    enum { RES_NO = 0, RES_YES = 1, RES_ALWAYS = 2 };
+    connect(yes, &QPushButton::clicked, &dlg, [&dlg]() { dlg.done(RES_YES); });
+    connect(no, &QPushButton::clicked, &dlg, [&dlg]() { dlg.done(RES_NO); });
+    connect(always, &QPushButton::clicked, &dlg, [&dlg]() { dlg.done(RES_ALWAYS); });
+    // plain Y / N / S work like in a message box (Alt+letter works through the & mnemonics); Esc = No
+    auto key = [&dlg](const char *k, int res) {
+        auto *sc = new QShortcut(QKeySequence(k), &dlg);
+        connect(sc, &QShortcut::activated, &dlg, [&dlg, res]() { dlg.done(res); });
+    };
+    key("Y", RES_YES);
+    key("N", RES_NO);
+    key("S", RES_ALWAYS);
+
+    int res = dlg.exec();
+    if(res == RES_ALWAYS) {
+        if(dontAskAgain)
+            *dontAskAgain = true;
+        return true;
+    }
+    return res == RES_YES;
 }
 
 void MW::readSettings() {

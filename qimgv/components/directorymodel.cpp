@@ -123,9 +123,9 @@ void DirectoryModel::setSortingMode(SortingMode mode) {
     dirManager.setSortingMode(mode);
 }
 
-void DirectoryModel::removeFile(const QString &filePath, bool trash, FileOpResult &result) {
+void DirectoryModel::removeFile(const QString &filePath, bool trash, FileOpResult &result, QString *pathInTrash) {
     if(trash)
-        FileOperations::moveToTrash(filePath, result);
+        FileOperations::moveToTrash(filePath, result, pathInTrash);
     else
         FileOperations::removeFile(filePath, result);
     if(result != FileOpResult::SUCCESS)

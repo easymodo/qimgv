@@ -46,6 +46,10 @@ public slots:
 
 private:
     QElapsedTimer t;
+    // Set by "Don't ask again for this session" in the trash prompt
+    bool skipTrashConfirmThisSession = false;
+    // One entry per Move to Trash; each holds (original path, path in trash) pairs. U undoes the last.
+    QList<QList<QPair<QString, QString>>> trashUndoStack;
 
     void initGui();
     void initComponents();
@@ -121,7 +125,7 @@ private slots:
     void interactiveCopy(QList<QString> paths, QString destDirectory);
     void interactiveMove(QList<QString> paths, QString destDirectory);
     void movePathsTo(QList<QString> paths, QString destDirectory);
-    FileOpResult removeFile(QString fileName, bool trash);
+    FileOpResult removeFile(QString fileName, bool trash, QString *pathInTrash = nullptr);
     void onFileRemoved(QString filePath, int index);
     void onFileRenamed(QString fromPath, int indexFrom, QString toPath, int indexTo);
     void onFileAdded(QString filePath);
@@ -142,6 +146,8 @@ private slots:
     void setWallpaper();
     void removePermanent();
     void moveToTrash();
+    void undoTrash();
+    QString trashLocationTooltip(const QStringList &paths) const;
     void reloadImage();
     void reloadImage(QString fileName);
     void copyFileClipboard();

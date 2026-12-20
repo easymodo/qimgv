@@ -98,6 +98,7 @@ signals:
     void frameStepBack();
     void toggleFolderView();
     void moveToTrash();
+    void undoTrash();
     void reloadImage();
     void copyFileClipboard();
     void copyPathClipboard();
