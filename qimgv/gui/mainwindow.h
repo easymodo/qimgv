@@ -80,6 +80,9 @@ public:
     ViewMode currentViewMode();
 
     bool showConfirmation(QString title, QString msg);
+    // Yes / No / "Yes, and don't ask for rest of this session"; the last confirms and sets *dontAskAgain
+    // infoTooltip: when set, a small trash icon after the text shows it on hover
+    bool showConfirmation(QString title, QString msg, bool *dontAskAgain, const QString &infoTooltip = QString());
     DialogResult fileReplaceDialog(QString source, QString target, FileReplaceMode mode, bool multiple);
 
 private:

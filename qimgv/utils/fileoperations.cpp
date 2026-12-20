@@ -264,7 +264,7 @@ void FileOperations::rename(const QString &srcFilePath, const QString &newName, 
     }
 }
 
-void FileOperations::moveToTrash(const QString &filePath, FileOpResult &result) {
+void FileOperations::moveToTrash(const QString &filePath, FileOpResult &result, QString *pathInTrash) {
     QFileInfo file(filePath);
     if(!file.exists()) {
         result = FileOpResult::SOURCE_DOES_NOT_EXIST;
@@ -273,7 +273,7 @@ void FileOperations::moveToTrash(const QString &filePath, FileOpResult &result) 
         result = FileOpResult::SOURCE_NOT_WRITABLE;
 #endif
     } else {
-        if(moveToTrashImpl(filePath))
+        if(moveToTrashImpl(filePath, pathInTrash))
             result = FileOpResult::SUCCESS;
         else
             result = FileOpResult::OTHER_ERROR;
@@ -282,12 +282,13 @@ void FileOperations::moveToTrash(const QString &filePath, FileOpResult &result) 
 }
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
-bool FileOperations::moveToTrashImpl(const QString &filePath) {
-    return QFile::moveToTrash(filePath);
+bool FileOperations::moveToTrashImpl(const QString &filePath, QString *pathInTrash) {
+    return QFile::moveToTrash(filePath, pathInTrash);
 }
 #else
 #ifdef Q_OS_LINUX
-bool FileOperations::moveToTrashImpl(const QString &filePath) {
+bool FileOperations::moveToTrashImpl(const QString &filePath, QString *pathInTrash) {
+    Q_UNUSED(pathInTrash)
     #ifdef QT_GUI_LIB
     bool TrashInitialized = false;
     QString TrashPath;
@@ -362,7 +363,8 @@ bool FileOperations::moveToTrashImpl(const QString &filePath) {
 #endif
 
 #ifdef Q_OS_WIN32
-bool FileOperations::moveToTrashImpl(const QString &file) {
+bool FileOperations::moveToTrashImpl(const QString &file, QString *pathInTrash) {
+    Q_UNUSED(pathInTrash)
     QFileInfo fileinfo( file );
     if( !fileinfo.exists() )
         return false;
@@ -385,7 +387,8 @@ bool FileOperations::moveToTrashImpl(const QString &file) {
 #endif
 
 #ifdef Q_OS_MAC
-bool FileOperations::moveToTrashImpl(const QString &file) { // todo
+bool FileOperations::moveToTrashImpl(const QString &file, QString *pathInTrash) { // todo
+    Q_UNUSED(pathInTrash)
     return false;
 }
 #endif

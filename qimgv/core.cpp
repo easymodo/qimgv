@@ -6,6 +6,11 @@
  */
 
 #include "core.h"
+#include <QStorageInfo>
+#include <QStandardPaths>
+#ifdef Q_OS_UNIX
+#include <unistd.h> // getuid, for the trash-folder tooltip
+#endif
 
 #ifdef __WIN32
 #include <tchar.h>
@@ -166,6 +171,7 @@ void Core::initActions() {
     connect(actionManager, &ActionManager::closeFullScreenOrExit, mw, &MW::closeFullScreenOrExit);
     connect(actionManager, &ActionManager::removeFile, this, &Core::removePermanent);
     connect(actionManager, &ActionManager::moveToTrash, this, &Core::moveToTrash);
+    connect(actionManager, &ActionManager::undoTrash, this, &Core::undoTrash);
     connect(actionManager, &ActionManager::copyFile, mw, &MW::triggerCopyOverlay);
     connect(actionManager, &ActionManager::moveFile, mw, &MW::triggerMoveOverlay);
     connect(actionManager, &ActionManager::jumpToFirst, this, &Core::jumpToFirst);
@@ -384,22 +390,33 @@ void Core::moveToTrash() {
     auto paths = currentSelection();
     if(!paths.count())
         return;
-    if(settings->confirmTrash()) {
+    if(settings->confirmTrash() && !skipTrashConfirmThisSession) {
         QString msg;
         if(paths.count() > 1)
-            msg = tr("Move ") + QString::number(paths.count()) + tr(" items to trash?");
+            msg = tr("Move ") + QString::number(paths.count()) + tr(" items to the Desktop Trash folder?");
         else
-            msg = tr("Move item to trash?");
-        if(!mw->showConfirmation(tr("Move to trash"), msg))
+            msg = tr("Move this item to the Desktop Trash folder?");
+        bool dontAskAgain = false;
+        if(!mw->showConfirmation(tr("Move to Desktop Trash folder"), msg, &dontAskAgain, trashLocationTooltip(paths)))
             return;
+        if(dontAskAgain)
+            skipTrashConfirmThisSession = true;
     }
     FileOpResult result;
     int successCount = 0;
+    QList<QPair<QString, QString>> undoBatch;
     for(auto path : paths) {
-        result = removeFile(path, true);
-        if(result == FileOpResult::SUCCESS)
+        QString absPath = QFileInfo(path).absoluteFilePath();
+        QString pathInTrash;
+        result = removeFile(path, true, &pathInTrash);
+        if(result == FileOpResult::SUCCESS) {
             successCount++;
+            if(!pathInTrash.isEmpty())
+                undoBatch.append(qMakePair(absPath, pathInTrash));
+        }
     }
+    if(!undoBatch.isEmpty())
+        trashUndoStack.append(undoBatch);
     if(paths.count() == 1) {
         if(result == FileOpResult::SUCCESS)
             mw->showMessageSuccess(tr("Moved to trash"));
@@ -407,6 +424,78 @@ void Core::moveToTrash() {
             outputError(result);
     } else if(paths.count() > 1) {
         mw->showMessageSuccess(tr("Moved to trash: ") + QString::number(successCount) + tr(" files"));
+    }
+}
+
+static QString trashUid() {
+#ifdef Q_OS_UNIX
+    return QString::number(getuid());
+#else
+    return QString();
+#endif
+}
+
+// Where Move to Trash will put these files (freedesktop.org trash, as QFile::moveToTrash does):
+// the home trash for files on the home filesystem, <mount>/.Trash-<uid> for files on other drives.
+QString Core::trashLocationTooltip(const QStringList &paths) const {
+    QString home = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
+    QString homeRoot = QStorageInfo(home).rootPath();
+    QString dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    QStringList locations;
+    for(const auto &p : paths) {
+        QString root = QStorageInfo(QFileInfo(p).absolutePath()).rootPath();
+        QString loc = (root == homeRoot) ? dataHome + "/Trash/files"
+                                         : QDir(root).filePath(".Trash-" + trashUid() + "/files");
+        if(!locations.contains(loc))
+            locations << loc;
+    }
+    QString tip = tr("Desktop Trash folder:") + "\n" + locations.join("\n");
+    tip += "\n\n" + tr("Restore with U while this window is open, or from the file manager's Trash.");
+    return tip;
+}
+
+// Put back the files from the last Move to Trash (this session only)
+void Core::undoTrash() {
+    if(trashUndoStack.isEmpty()) {
+        mw->showMessage(tr("Nothing to undo"));
+        return;
+    }
+    auto batch = trashUndoStack.takeLast();
+    int restored = 0;
+    QString lastRestored;
+    QStringList failed;
+    for(const auto &entry : batch) {
+        const QString &orig = entry.first;
+        const QString &inTrash = entry.second;
+        QFileInfo trashedFi(inTrash);
+        if(QFileInfo::exists(orig) || !(trashedFi.exists() || trashedFi.isSymLink())
+           || !QFile::rename(inTrash, orig)) {
+            failed << QFileInfo(orig).fileName();
+            continue;
+        }
+        // drop the matching Trash/info/<name>.trashinfo so the trash stays consistent
+        QDir trashRoot = trashedFi.dir(); // .../Trash/files
+        trashRoot.cdUp();
+        QFile::remove(trashRoot.filePath("info/" + trashedFi.fileName() + ".trashinfo"));
+        if(QFileInfo(orig).absolutePath() == model->directoryPath())
+            model->forceInsert(orig);
+        restored++;
+        lastRestored = orig;
+    }
+    if(!lastRestored.isEmpty()) {
+        if(QFileInfo(lastRestored).absolutePath() == model->directoryPath()) {
+            int index = model->indexOfFile(lastRestored);
+            if(index >= 0)
+                loadFileIndex(index, false, settings->usePreloader());
+        } else {
+            loadPath(lastRestored);
+        }
+    }
+    if(failed.isEmpty()) {
+        mw->showMessageSuccess(restored == 1 ? tr("Restored from trash")
+                                             : tr("Restored from trash: ") + QString::number(restored) + tr(" files"));
+    } else {
+        mw->showError(tr("Could not restore: ") + failed.join(", "));
     }
 }
 
@@ -652,7 +741,7 @@ void Core::renameCurrentSelection(QString newName) {
     outputError(result);
 }
 
-FileOpResult Core::removeFile(QString filePath, bool trash) {
+FileOpResult Core::removeFile(QString filePath, bool trash, QString *pathInTrash) {
     if(model->isEmpty())
         return FileOpResult::NOTHING_TO_DO;
 
@@ -666,7 +755,7 @@ FileOpResult Core::removeFile(QString filePath, bool trash) {
         }
     }
     FileOpResult result;
-    model->removeFile(filePath, trash, result);
+    model->removeFile(filePath, trash, result, pathInTrash);
     if(result != FileOpResult::SUCCESS && reopen)
         guiSetImage(img);
     return result;
